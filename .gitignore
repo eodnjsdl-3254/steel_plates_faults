@@ -1,0 +1,19 @@
+# Python & Jupyter
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Non-repo artifacts (keep repo lean: notebooks, CSVs, backup zip, README images only)
+*.pdf
+*.twbx
+*.twb
+*.joblib
+*.pkl
+*.log
+*.tmp
