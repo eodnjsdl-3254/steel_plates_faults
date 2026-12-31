@@ -102,3 +102,12 @@ streamlit run app.py
   - `α=0.05`에서 $H_0$를 기각하는 단일 모델 변경은 없었음 *(정직한 한계 명시)*.
   - `Baseline_None → Basic_SMOTE`: 정답 수 동일(`10 vs 10`)이나 **희소 클래스 개선으로 `ΔMacro F1 +0.0245 (p=0.0952)`** → `Macro F1` 사용 근거.
   - `SV_Raw → Adv_Bal(0.60)`: 손해 `0건`(`0 vs 2`)으로 `ΔF1 +0.0107` · `ΔPenalty -0.0257 (p=0.1042)` 일관 개선.
+
+## `3-Fold` 근거 (`10`) & 가설 검증형 최종 완전체 (`11`)
+- **`3-Fold × 5` vs `5-Fold × 5` vs `10-Fold × 5` (`10` Part 4, `LGBM+SMOTE`):**
+  - **`3-Fold × 5` (`n_tr≈1,034`, 검증 `Dirtiness≈14.7건`):** `Macro F1 0.8108 ± 0.019`, `Dirtiness Std 0.102`, `Holdout(0.8070)` 차이 **`+0.004`** *(최적 안정성 — 팀 비교 메인)*
+  - **`5-Fold × 5` (`n_tr≈1,241`, 검증 `Dirtiness≈8.8건`):** `Macro F1 0.8272 ± 0.027`, `Dirtiness Std 0.123` *(학습량 `+20%` 확보 보조)*
+  - **`10-Fold × 5` (`n_tr≈1,396`, 검증 `Dirtiness≈4.4건`):** `Macro F1 0.8266 ± 0.034`, `Dirtiness Std 0.183` *(분산 폭증 → 제외)*
+- **추가 노트북:**
+  - `10_STF_Unified_Baseline_and_StatsTest.ipynb`: 팀원 `improvement_axes.md` 전처리/불균형(`SVMSMOTE`, `Other RUS` Trade-off) + `3F/5F/10F` 시각화
+  - `11_STF_Final_Summary_Hypothesis_Report.ipynb`: 팀 공식 `baseline_fixed.csv`(`1,941건 · 23단서 · K_Scratch · NaN 2개`) 기반 **`H1~H8` 가설 검증형 최종 완전체 요약 + `H₀` 통계 검정**
