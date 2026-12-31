@@ -94,3 +94,11 @@ streamlit run app.py
 - **Streamlit**은 [app.py](app.py)에서 EDA와 저장된 홀드아웃의 실제·예측 유형, 오분류 사례 및 밝기·형상 지표를 탐색합니다.
 - **노트북**은 `00`부터 위 모델링 흐름을 따라 실행합니다. 저장된 결과는 [data/results/](data/results/)에 있습니다.
 - **원본 CSV 재생성**이 필요하면 [backup/](backup/)의 UCI 아카이브와 변환 스크립트를 사용해 저장소 루트에서 `python backup/df2csv.py`를 실행합니다.
+
+## 공식 과제 체크리스트 보충 (`08`) & 귀무가설($H_0$) 가설검정 (`09`)
+- **지정 4대 모델 완성 (`08`, `5-Fold CV Macro F1`):** `LightGBM+SMOTE 0.8340` > `sklearn GBM+SMOTE 0.8186` (`sample_weight 0.8163`, `none 0.7969`) > `RandomForest+SMOTE 0.8012` > `LogisticRegression(none) 0.7215` (수렴 `119/3000`) > `DecisionTree(d=10) 0.7213` (`depth=None Overfit 0.280 → 0.186`).
+- **`Random Under Sampling (RUS)` 정보 손실 입증 (`08`):** `none(1,552) 0.8122` → `RUS_mild(1,120) 0.8058` → `RUS_cap150(828) 0.7944` → **`RUS_auto(308) 0.6796 (-0.1326 붕괴)`** vs **`SMOTE_auto(3,766) 0.8340`**.
+- **밝기 물리 복원 & 귀무가설($H_0$: 차이=0) 검정 (`09`, `Holdout 389` · `McNemar` + `paired Bootstrap 10,000회`):**
+  - `α=0.05`에서 $H_0$를 기각하는 단일 모델 변경은 없었음 *(정직한 한계 명시)*.
+  - `Baseline_None → Basic_SMOTE`: 정답 수 동일(`10 vs 10`)이나 **희소 클래스 개선으로 `ΔMacro F1 +0.0245 (p=0.0952)`** → `Macro F1` 사용 근거.
+  - `SV_Raw → Adv_Bal(0.60)`: 손해 `0건`(`0 vs 2`)으로 `ΔF1 +0.0107` · `ΔPenalty -0.0257 (p=0.1042)` 일관 개선.

@@ -1,0 +1,6 @@
+Strategy,Total_Train_After,Bumps,Dirtiness,K_Scatch,Other_Faults,Pastry,Stains,Z_Scratch
+none,1552,321,44,313,538,126,58,152
+RUS_mild,1120,220,44,220,300,126,58,152
+RUS_cap150,828,150,44,150,150,126,58,150
+RUS_auto,308,44,44,44,44,44,44,44
+SMOTE_auto,3766,538,538,538,538,538,538,538
