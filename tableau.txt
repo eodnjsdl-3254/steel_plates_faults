@@ -1,0 +1,71 @@
+# STF 프로젝트 — Tableau 검증 & Colab 인터랙티브 시각화 작업지시서 (Codex 전달용)
+
+## 1. 작업 배경 및 목표
+- 저장소 위치: `d:\eodnjsdl\KANT\Stf`
+- 목적: Python/Colab(`11_STF_Final_Summary_Hypothesis_Report.ipynb`)에서 산출한 핵심 지표·그래프가 **로컬 Tableau에서도 동일한 값으로 재현되는지 교차 검증**하고, Colab 내부에서도 Tableau처럼 인터랙티브하게 볼 수 있도록 `plotly` 시각화/HTML 내보내기까지 정리한다.
+- 참고:
+  - 원본 CSV(`data/steel_plates_faults.csv`)에는 결측치(NaN)가 **0개**이다.
+  - `baseline_fixed.csv`의 `NaN 2개`는 물리 규칙 위반 셀(행 `518`: `Luminosity_Index`, 행 `591`: `Minimum_of_Luminosity`)을 전처리에서 의도적으로 비운 것이며, 학습 시 각 폴드 `Train` 중앙값으로 대치한다.
+  - 최신 추가 불일치 행: 행 `621`(CSV 623줄, `Pixels_Areas=2`, `Min=126`, `Max=133`, `Sum=255 != 259`).
+
+## 2. 이미 준비된 파일
+- 노트북(상세 주석 + matplotlib 흐름형 차트 4장 + CSV 내보내기 반영 완료):
+  - 로컬: `11_STF_Final_Summary_Hypothesis_Report.ipynb`
+  - Google Drive / Colab: `https://colab.research.google.com/drive/1ggaVT0_HdjR4NruYNcx0DAB12kgwg5_z`
+- Tableau 교차 검증용 CSV (바로 사용 가능, `07` 확정 예측 기준):
+  - `data/results/tableau_stf_holdout_07_verify.csv` (`1,556행 = 389건 × 4개 모델`)
+  - 컬럼: `Row_ID, Steel_Type, Model, Actual, Predicted, Actual_Grade, Pred_Grade, Max_Proba, Is_Correct_7Cls, Is_Correct_3Grade, Is_Leak_5pt, Is_Over90_Wrong, Penalty`
+- Google Drive에서 내려받은 최신 `11` 실행 결과 (`baseline_fixed.csv` + `FE_24` 기준):
+  - `data/results/final_11_cv_summary.csv`
+  - `data/results/final_11_holdout_summary.csv`
+  - `data/results/final_11_hypothesis_tests.csv`
+
+## 3. 작업 A — 로컬 Tableau 교차 검증 체크리스트
+### 데이터 연결
+1. `data/results/tableau_stf_holdout_07_verify.csv` (또는 Colab에서 `11` 실행 후 생성되는 `data/results/tableau_stf_holdout_11.csv`)를 Tableau에 연결한다.
+2. 데이터 EDA 시트까지 포함하려면 `data/steel_plates_faults.csv`도 함께 연결한다.
+
+### 시트 구성 및 검증 기준값 (`07` 기준, 소수점 4자리 일치 확인)
+1. **시트 1 — 모델별 핵심 지표 비교 (`그림 3a / 3b` 검증)**
+   - 행: `Model`
+   - 열: `AVG(Is_Correct_7Cls)`, `AVG(Is_Correct_3Grade)`, `SUM(Is_Leak_5pt)`, `AVG(Penalty)`, `SUM(Is_Over90_Wrong)`
+   - 기대값 (`final_07_champion_comparison.csv`와 대조):
+     - `1. STF Basic (LGBM+SMOTE)`: 7Cls_Acc `0.8072` | 3Grade_Acc `0.9589` | Leak_5pt `3` | Mean_Penalty `0.2468`
+     - `2. SoftVote Raw`: 7Cls_Acc `0.7995` | 3Grade_Acc `0.9563` | Leak_5pt `3` | Mean_Penalty `0.2596`
+     - `3. Adv Bal (Raw+Bayes 0.60)`: 7Cls_Acc `0.8046` | 3Grade_Acc `0.9640` | Leak_5pt `2` | Mean_Penalty `0.2339`
+     - `4. Adv Safe (Cal+Bayes 0.70)`: 7Cls_Acc `0.7918` | 3Grade_Acc `0.9614` | Leak_5pt `0` | Mean_Penalty `0.2288`
+2. **시트 2 — 3등급 혼동행렬 (`그림 3c` 검증)**
+   - 필터: `Model = 4. Adv Safe (Cal+Bayes 0.70)` (또는 모델 선택 필터 노출)
+   - 행: `Actual_Grade` (`상`, `중`, `하`)
+   - 열: `Pred_Grade` (`상`, `중`, `하`)
+   - 텍스트/색상: `COUNT(Row_ID)`
+   - 확인 포인트: `상 → 하` 칸이 `0`건인지 확인 (`11`의 `baseline_fixed/FE_24` 실행 시에는 `2`건이므로 어떤 CSV를 올렸는지 혼동하지 말 것!)
+3. **시트 3 — 강종 × 결함 구성비 (`그림 1b` 검증, `steel_plates_faults.csv` 사용)**
+   - 행: `TypeOfSteel_A300` (A300/A400 라벨링)
+   - 열: 결함 7종
+   - 확인 포인트: `A300`의 `K_Scatch`·`Stains`가 각 `1건`뿐인지 확인.
+4. **대시보드 조립**
+   - 시트 1~3을 단일 대시보드로 묶고, `Model` 필터와 `Steel_Type` 필터를 공통 적용한다.
+   - `tableau_stf_holdout_07_verify.csv` 검증이 끝나면, 차이 유무(일치 / 불일치 항목)를 간단히 리포트로 남긴다.
+
+## 4. 작업 B — Colab에서 실행 가능한 인터랙티브 시각화 (선택/병행)
+- Tableau Desktop은 Colab에서 실행 불가하므로, Colab에서도 동일한 탐색 경험을 제공하려면 `11_STF_Final_Summary_Hypothesis_Report.ipynb` 끝에 `plotly` 기반 셀을 추가한다.
+  - 모델별 지표 비교 막대 차트 (호버 툴팁 포함)
+  - `Model` 드롭다운 전환이 가능한 3등급 혼동행렬 히트맵 (`plotly.graph_objects`)
+  - `H0` 검정 Forest Plot (`ΔMacro F1` 및 `ΔMean Penalty`, 95% Paired Bootstrap CI)
+  - 결과를 `data/results/stf_11_interactive_dashboard.html`로 저장해 브라우저에서 Python 없이 바로 열 수 있게 한다.
+
+## 5. 주의사항 (수치 혼동 방지)
+- `07` (`FE_27`) vs `11` (`baseline_fixed.csv` + `FE_24`) 수치를 한 표에 섞지 않는다.
+  - `11` (`baseline_fixed.csv` + `FE_24`) 실측 Holdout 389건 참고값:
+    - `0. Baseline_None`: 7종 F1 `0.8081` | 3등급 `96.4%` | 유출 `3` | 벌점 `0.2494` | `>0.90` 오답 `47`
+    - `1. LGBM_SMOTE`: 7종 F1 `0.8201` | 3등급 `96.4%` | 유출 `3` | 벌점 `0.2442` | `>0.90` 오답 `48`
+    - `2. SoftVote_Raw`: 7종 F1 `0.8117` | 3등급 `96.4%` | 유출 `3` | 벌점 `0.2571` | `>0.90` 오답 `11`
+    - `3. Adv_Bal_Bayes0.60`: 7종 F1 `0.8161` | 3등급 `96.4%` | 유출 `2` | 벌점 `0.2494` | `>0.90` 오답 `11`
+    - `4. Adv_Safe_Cal_Bayes0.70`: 7종 F1 `0.8156` | 3등급 `96.7%` | 유출 `2` | 벌점 `0.2494` | `>0.90` 오답 `31`
+- `H0` 검정(`McNemar`, `Paired Bootstrap 10,000회`)에서 `α=0.05` 기준 기각된 변경은 없으므로, 리포트 문구에서 통계적 우위를 과장하지 않는다.
+
+## 6. 완료 기준 (Definition of Done)
+1. Tableau에서 시트 1~3의 수치가 위 기준값과 일치함을 확인 (스크린샷 또는 체크 결과 기록).
+2. (선택) `11` 노트북을 Colab에서 실행해 `stf_11_fig1~4.png` 및 `tableau_stf_holdout_11.csv` 생성 확인.
+3. (선택) `plotly` 인터랙티브 HTML 대시보드 저장 및 동작 확인.
