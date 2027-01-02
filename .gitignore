@@ -11,9 +11,11 @@ Thumbs.db
 
 # Non-repo artifacts (keep repo lean: notebooks, CSVs, backup zip, README images only)
 *.pdf
+*.pptx
 *.twbx
 *.twb
 *.joblib
 *.pkl
 *.log
 *.tmp
+~*

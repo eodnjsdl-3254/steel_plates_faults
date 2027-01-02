@@ -1,113 +1,90 @@
-# Steel Plates Faults (STF) — 강판 표면 결함 분류
+# Steel Plates Faults (STF) — 강판 표면 결함 7종 분류
 
-UCI Steel Plates Faults의 표면 검사 기록으로 **검출된 결함을 7종으로 분류**합니다. 결함 유형은 원인 분석에 남기고, 운영 시뮬레이션에서는 검수 우선·세정 후보·연마 후보로 연결합니다.
+UCI #198 Steel Plates Faults 표면 검사 기록(**1,941건 · 27개 광학/설비 피처**)으로 결함을 **7종 다중 분류**하는 KANT DS 팀 프로젝트 저장소입니다.
 
-| 현재 결과 | 수치 |
-| --- | --- |
-| 데이터 | 1,941건 · 입력 변수 27개 · 결함 유형 7개 |
-| 반복 CV SoftVote | 7종 Macro F1 **0.8336** |
-| 389건 홀드아웃 균형형 | 7종 Macro F1 **0.8314** · 경로 정확도 **96.4%** |
-| 389건 홀드아웃 안전형 | 7종 Macro F1 **0.8182** · 경로 정확도 **96.1%** |
-| 최신 밝기 품질 점검 | 픽셀 수·최솟값·최댓값과 밝기 합계가 불일치하는 기록 **3건** |
+> **★ 시작부터 종결까지 단일 완결 노트북:** [16_STF_EndToEnd_Unified_Final_Report.ipynb](16_STF_EndToEnd_Unified_Final_Report.ipynb)  
+> 외부 요약 CSV에 의존하지 않고 **원본 [data/steel_plates_faults.csv](data/steel_plates_faults.csv) 하나**에서 출발해 EDA · 팀 확정 전처리(`baseline_fixed` + `Luminosity_Range`) · 1-Tier/2-Tier 전통 ML 모델링 · 3단 평가 · 처리 가성비 · 통계 검정(`H₀`)까지 100% 재현합니다.
 
-## 1. 데이터와 EDA
+---
 
-[UCI 원본 데이터 설명](https://archive.ics.uci.edu/dataset/198/steel+plates+faults) · [프로젝트 CSV](data/steel_plates_faults.csv) · [EDA 노트북](00_STF_Init_EDA_Summary.ipynb)
+## 1. 저장소 폴더 구조 (`16` 완결본 중심 정리)
 
-| 결함 | 건수 | 전체 비율 |
-| --- | ---: | ---: |
-| Other_Faults | 673 | 34.7% |
-| Bumps | 402 | 20.7% |
-| K_Scatch (원본 열 이름) | 391 | 20.1% |
-| Z_Scratch | 190 | 9.8% |
-| Pastry | 158 | 8.1% |
-| Stains | 72 | 3.7% |
-| Dirtiness | 55 | 2.8% |
+```text
+Stf/
+├── 16_STF_EndToEnd_Unified_Final_Report.ipynb   # ★ 메인 단일 완결 보고서 (원본 CSV -> 전체 분석 100% 재현)
+├── README.md                                    # 프로젝트 요약 및 재현 안내
+├── app.py                                       # Streamlit 탐색 대시보드 (final_16 / archive 자동 호환)
+├── requirements.txt
+│
+├── data/
+│   ├── steel_plates_faults.csv                  # 원본 UCI #198 데이터 (1,941건 × 34열)
+│   ├── baseline_fixed.csv                       # 팀 공통 전처리 기준선 CSV (23피처 · K_Scratch · NaN 2칸)
+│   └── results/
+│       ├── final_16/                            # ★ 16번 완결본 최종 차트(6장) & 실측 CSV(4종) 전용 폴더
+│       └── archive/                             # 00~15 단계별 탐색 실험 결과 CSV·PNG 아카이브
+│
+├── notebooks_archive/                           # 00~15 중간 탐색 노트북 + 팀 전처리 참고본
+│   ├── preprocessing_baseline_fixed.ipynb       # 팀 공통 전처리(baseline_fixed.csv 생성) 참고 노트북
+│   └── 00_STF_Init_EDA_Summary.ipynb ~ 15_STF_Final_3Tier_Metrics_Summary.ipynb
+│
+├── docs/
+│   ├── STF_MCAR_MAR_MNAR_Guide.md               # 결측·이상치(518·591·621) MCAR/MAR/MNAR 판단 가이드
+│   ├── stf_mcar_mar_mnar_visual.png             # MCAR/MAR/MNAR 시각 요약
+│   ├── gamma_ai_prompt.txt                      # 발표자료(Gamma AI) 생성용 프롬프트
+│   ├── STF_Dual_Model_Scenario_Summary.xlsx     # 운영 시나리오 요약
+│   ├── STF_Treatment_Cost_Simulation.xlsx       # 처리비용 시뮬레이션
+│   └── tableau/                                 # 07 태블로 교차검증 산출물(STF_07_*, build_tableau.py, tableau.txt)
+│
+├── img/                                         # 도메인·EDA 정적 설명 이미지 (01~12)
+└── backup/                                      # UCI 원본 아카이브 및 변환 스크립트(df2csv.py)
+```
 
-- **강종별 분모**는 A300 777건, A400 1,164건입니다. A300의 K_Scatch와 Stains는 각 1건이어서 두 강종을 합친 모델에 강종 변수를 넣었습니다. 분할은 결함 유형의 비율을 유지하도록 층화했습니다.
-- **면적 상위 표본**은 실제 결함 특성을 보여줍니다. IQR 상한을 넘는 395건 중 326건이 K_Scatch여서 면적 기준으로 일괄 제거하면 해당 유형을 크게 잃습니다.
-- **Other_Faults·Bumps·Pastry** 사이에서 오분류가 많이 발생합니다. 이 결과는 진단 개선 우선순위에 활용하고, 현장 검수 우선순위는 실제 조치와 오분류 비용을 확보해 검증해야 합니다.
+---
+
+## 2. 핵심 분석 흐름 & 확정 기준 (`16`번 완결본 요약)
+
+### ① 데이터 무결성 & 팀 확정 전처리 (`baseline_fixed` + `Luminosity_Range`)
+* **원본 무결성:** `1,941건`, `NaN 0건`, `중복 0건`, 기하·경계 **8규칙 위반 0건**, **13개 지표 수식 재계산 어긋남 0건**, 타깃 오타 교정(`K_Scatch → K_Scratch`).
+* **이상치 행 삭제 `0건`:** IQR 기준 삭제 시 전체의 `42.5%`가 손실되며, 면적 상단 이상치 `395건` 중 `326건(82.5%)`이 `K_Scratch` 자체 특징. (`1676·1680`행도 물리 규칙을 만족하므로 보존)
+* **정밀 밝기 규칙 (`Min×(Area−1)+Max ≤ Sum ≤ Max×(Area−1)+Min`):** `1,938 / 1,941건(99.85%)` 일치.
+  * `Min·Max` 측정 영역 검증: `Area ≤ 10px` 평균 `Max−Min = 19.3` vs `≥ 1,000px` 평균 `82.1` (**4.2배**) → `Sum·Min·Max` 모두 결함 안쪽 픽셀 측정값.
+  * 규칙 위반 3건(`518·591·621`, 모두 `K_Scratch/A400`): `518`(`Luminosity_Index=NaN`), `591`(`Minimum_of_Luminosity=NaN`)만 폴드 내 `Train` 중앙값 대치(`MCAR`, 누수 0%), `621`은 합 오차 `4`뿐이라 유지. 상세 근거는 [docs/STF_MCAR_MAR_MNAR_Guide.md](docs/STF_MCAR_MAR_MNAR_Guide.md) 참고.
+* **피처 정리 (`27 → 23 + 1 = 24피처`):**
+  * 중복 4열 제거: `Pixels_Areas`, `SigmoidOfAreas`, `Sum_of_Luminosity`, `Outside_X_Index` (`log10` 변환 시 `Log_X_Index`와 상관 `0.997`).
+  * `TypeOfSteel_A400`, `Y_Maximum` 유지 + 왜도 5열 `log1p`(`Log1p_*`) 적용.
+  * **핵심 파생변수 1개 추가:** `Luminosity_Range = (Max − Min).clip(lower=0)` *(반드시 `SimpleImputer` 대치 직후 생성 · SHAP 전체 6위 · 기존 실험 기준 `+0.0076` 및 분산 축소)*.
+
+### ② 양자화와 “생산라인 = 강종 × 컨베이어 폭 × 두께” 검증
+* **`Steel_Plate_Thickness`:** 24개 고유값 중 **`93.9%`가 10의 배수** (표준 제품 규격).
+* **`Length_of_Conveyer`:** `X_Maximum ≤ Length_of_Conveyer` (**위반 0건**), 84개 고유값(`85.3%` 짝수), 가운데 빈 구간(`1,411~1,600`, 단 4건) 양쪽에 **2대 계열 + 4개 무리**(`~1360`, `~1395`, `~1650`, `~1690`) 분포.
+* **생산라인 순수도 검증:** `(정확한 컨베이어 폭 × 두께)` **227개 조합**을 합치면 **`A300 / A400` 구분 정확도 `98.1%`, 전체 행의 `91.9%`(215/227 조합)가 100% 전용 생산라인**으로 분리됩니다.
+* **결함의 극단적 라인 집중:** `Stains 98.6%`(`A400|~1360|T50`), `K_Scratch 96.7%`(`A400|T40`), `Z_Scratch 89.5%`(`A300|~1360|T70`)는 특정 라인에 쏠려 있는 반면, **`상`등급 3종(`Bumps · Pastry · Other_Faults`)은 전 라인에 넓게 분산**되어 있습니다.
 
 ![강종별 결함 비율과 건수](img/05_steel_fault_heatmap.png)
 
-## 2. 밝기 데이터 품질 재점검
+### ③ 공식 모델 (`100% 전통 ML 2-Tier`) & 3단 평가 지표
+* **왜 `3-Fold` 기준인가?** 최소 클래스 `Dirtiness(55건)`는 `10-Fold`에서 검증 건수가 `5.5건`뿐이라 분산이 폭증하므로, 팀 공통 안정화 기준으로 **`3-Fold`**를 채택했습니다.
+* **왜 `2-Tier` 구조인가?**
+  * **Tier 1 (`LGBM + SMOTE`, 5경로):** 라인에 집중된 일반 4종(`Stains · Dirtiness · K_Scratch · Z_Scratch`)을 즉시 선별하고, 여러 라인에 흩어진 병목 `상` 3종을 **`Complex_Faults`**로 안전하게 모아 **치명 `상→하` 유출을 억제**.
+  * **Tier 2 (`ExtraTrees` / `CatBoost`, `NoSMOTE`, 3종 전문):** `Complex_Faults`만 넘겨받아 `Bumps · Pastry · Other_Faults` 경계만 정밀 분리.
+* **3단 평가 체계:**
+  1. **공식 메인 (`Stratified 3F · 7종 Macro F1`):** 기존 생산라인 기준 균형 분류 성능.
+  2. **보조 ① (`3경로 · 1차 우선 검토 후보 경로`):** 현장 최종 처분 전 단계의 가설 매핑(`하` 세정 검토 / `중` 연마 검토 / `상` 보류·정밀 검수) + 팀 상대 손실 행렬 기반 **처리 가성비(손실 절감률 × CPU `ms/행`)**.
+  3. **보조 ② (`StratifiedGroupKFold 3F` — `239`개 종합 라인 조합):** 못 본 `(강종 × 두께 × 컨베이어)` 라인 조합을 통째로 떼어 평가 → 평균 하락과 **폴드 간 표준편차(`±Std`) 3~5배 폭증**을 통해 **"새 규격·새 설비 도입 시 초기 재학습(Calibration) 필수"**라는 실무 조건을 입증하고, 그럼에도 `2-Tier`가 **`3경로 ~92%` 및 치명 5점 유출 절반 방어**를 달성함을 확인.
 
-`Sum_of_Luminosity`는 결함 픽셀들의 밝기 합계로 해석합니다. `Sum_of_Luminosity / Pixels_Areas`는 평균 밝기, `Maximum_of_Luminosity - Minimum_of_Luminosity`는 밝기 범위입니다.
+> **부록 참고 (`notebooks_archive/12_STF_TabPFN_Benchmark_and_Ensemble.ipynb`):** 사전학습 트랜스포머 `TabPFN v2`는 GPU 환경에서 전통 ML 대비 소폭 상승(`+1~2%p` 절감)이나 추론 속도 `6~25배` 손해 및 전통 ML 과제 범위 외이므로 참고 부록으로만 유지하고, **공식 최종 모델은 100% 전통 ML `2-Tier`**로 확정했습니다.
 
-초기 EDA는 평균이 최솟값과 최댓값 사이에 있는지 검사해 2건을 찾았습니다. 이번에는 **픽셀 수와 양쪽 극값을 동시에 만족하는 합계의 범위**까지 확인했습니다. 픽셀 수가 `n ≥ 2`이고 같은 픽셀 집합에서 집계했다면, 최솟값과 최댓값이 각각 한 번 이상 관측되므로 합계는 `(n − 1) × min + max`부터 `min + (n − 1) × max`까지입니다.
+---
 
-| CSV 줄 (헤더 포함) | 0부터 센 행 인덱스 | 픽셀 수 | 최소·최대 | 기록된 합계 | 가능한 합계 |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 520 | 518 | 5,357 | 123·134 | 764 | 658,922–717,827 |
-| 593 | 591 | 5,993 | 132·132 | 589,956 | 791,076 |
-| 623 | 621 | 2 | 126·133 | 255 | 259 |
+## 3. 실행 및 재현 방법
 
-623번째 줄의 평균 `255 / 2 = 127.5`는 126~133 안에 있어 기존 검사에는 걸리지 않습니다. 픽셀이 두 개라면 극값이 각각 한 픽셀의 밝기이므로 합은 259로 고정됩니다. **원본 픽셀과 집계 코드가 없어 어느 열의 값이 어긋났는지는 확인할 수 없습니다.**
+### 1) 단일 완결 보고서 실행 (권장 — Colab 또는 로컬 Jupyter)
+1. [16_STF_EndToEnd_Unified_Final_Report.ipynb](16_STF_EndToEnd_Unified_Final_Report.ipynb)를 열고 **모두 실행(Run All)**합니다. *(CPU 기준 약 1.5~2분 소요)*
+2. 실행이 끝나면 최종 차트 6장(`stf_16_fig1~6.png`)과 실측 CSV 4종(`final_16_*.csv`)이 [data/results/final_16/](data/results/final_16/)에 자동 생성됩니다.
 
-일부 기존 노트북에는 첫 두 사례에 대한 마스킹 실험이 있습니다. 이번 3건은 별도의 품질 재점검 결과이며 아래 모델 수치는 기존 저장 결과입니다. 파생변수의 영향은 세 사례를 표시한 뒤 포함·마스킹 조건에서 비교할 수 있습니다.
-
-## 3. 모델링과 검증 흐름
-
-학습 1,552건과 홀드아웃 389건을 결함 유형으로 층화해 분할했습니다(80/20, 시드 42). 초기 모델 비교는 학습 데이터 안의 5-fold CV로 진행했고, 이후 일부 실험은 반복 25-fold CV로 비교했습니다. **7종 Macro F1**은 유형별 F1을 동일하게 평균하므로 표본이 적은 Dirtiness도 같은 비중으로 봅니다.
-
-| 단계 | 실험 및 확인한 결과 |
-| --- | --- |
-| [00 · EDA](00_STF_Init_EDA_Summary.ipynb) | 결함 분포, 강종, 크기·형상·밝기와 변수 관계 점검 |
-| [01 · 베이스라인·불균형·피처](01_STF_Baseline_Imbalance_and_Experiments.ipynb) | HistGB + SMOTE CV Macro F1 0.8216. 밝기 범위를 추가한 실험 0.8291 |
-| [02 · 튜닝·SHAP](02_STF_Tuning_and_Final_Evaluation.ipynb) | 튜닝 LightGBM CV 0.8312. 강종·두께·컨베이어 기록값과 밝기 범위의 모델 기여를 점검 |
-| [03](03_STF_Categorical_Grouping_and_Final_Model.ipynb)–[05c](05c_STF_Breakthrough_FE_and_Specialist.ipynb) · 확장 실험 | 범주화, 군집화, 불균형 처리, PCA, 상호작용 및 특화 모델 비교 |
-| [06 · 최종 모델](06_STF_Final_Model_and_Holdout.ipynb) · [06b · 비용 민감 판단](06b_STF_Cost_Sensitive_and_Calibration.ipynb) | 앙상블, 확률 보정과 오분류 벌점을 반영한 의사결정 실험 |
-| [07 · 최종 비교](07_STF_Champion_and_Trio_Binary_Check.ipynb) | Basic·Advanced 비교, 경로 정확도와 검수 우선 유형의 오분류 분석 |
-
-[모델 비교 CSV](data/results/final_07_champion_comparison.csv) · [홀드아웃 예측 CSV](data/results/final_07_holdout_predictions.csv)
-
-## 4. 검수 우선 판단과 복구 경로
-
-세 경로는 7종 예측에 팀의 조치 기준을 매핑한 **선택지**입니다. 먼저 검수 우선 여부를 판단하고, 복구 후보에는 세정 또는 연마를 제안합니다. 실제 조치와 출하 여부는 결함 깊이, 잔여 두께, 오염 상태, 고객 규격을 현장에서 확인해 결정합니다.
-
-| 경로 | 팀이 연결한 유형 |
-| --- | --- |
-| 검수 우선 | Bumps, Pastry, Other_Faults |
-| 세정 후보 | Stains, Dirtiness |
-| 연마 후보 | K_Scatch, Z_Scratch |
-
-| 모델 | 7종 Macro F1 | 경로 정확도 | 검수 배정 | 검수 우선 유형에 세정 제안 | 검수 우선 유형에 연마 제안 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Advanced 균형형 (Raw + Bayes 0.60) | 0.8314 | 96.4% (375/389) | 254 | 2 | 2 |
-| Advanced 안전형 (Calibrated + Bayes 0.70) | 0.8182 | 96.1% (374/389) | 259 | 0 | 2 |
-
-- **2개 경로와 3개 경로의 정확도가 동일했습니다.** 두 모델 모두 세정과 연마를 서로 바꿔 예측한 사례가 0건입니다. 세정과 연마가 별도 작업 지시로 이어질 때, 복구 후보를 두 경로로 나눌 운영 가치가 있습니다.
-- **안전형은 5건을 더 검수로 보내고**, 검수 우선 유형에 복구를 제안한 건수를 4건에서 2건으로 줄였습니다. 발표의 **‘유출 0건’은 검수 우선 → 세정** 기준입니다. 검수 우선 → 연마는 2건입니다.
-- 경로 정확도는 **팀의 매핑 기준**으로 집계했습니다. 강판 ID·실제 처리 이력·단가가 없어 현장 정확도와 실측 비용 절감액은 추가 검증이 필요합니다. **68.1% 감소**는 전건 검수 정책 대비 팀 벌점 감소율입니다.
-
-[처리비용 시나리오 엑셀](docs/STF_Treatment_Cost_Simulation.xlsx) · [모델별 운영 시나리오](docs/STF_Dual_Model_Scenario_Summary.xlsx)
-
-## 5. 재현과 대시보드
-
-저장소 루트에서 실행합니다.
-
+### 2) Streamlit 탐색 대시보드 실행 (선택)
 ```bash
 python -m pip install -r requirements.txt
 streamlit run app.py
 ```
-
-- **Streamlit**은 [app.py](app.py)에서 EDA와 저장된 홀드아웃의 실제·예측 유형, 오분류 사례 및 밝기·형상 지표를 탐색합니다.
-- **노트북**은 `00`부터 위 모델링 흐름을 따라 실행합니다. 저장된 결과는 [data/results/](data/results/)에 있습니다.
-- **원본 CSV 재생성**이 필요하면 [backup/](backup/)의 UCI 아카이브와 변환 스크립트를 사용해 저장소 루트에서 `python backup/df2csv.py`를 실행합니다.
-
-## 공식 과제 체크리스트 보충 (`08`) & 귀무가설($H_0$) 가설검정 (`09`)
-- **지정 4대 모델 완성 (`08`, `5-Fold CV Macro F1`):** `LightGBM+SMOTE 0.8340` > `sklearn GBM+SMOTE 0.8186` (`sample_weight 0.8163`, `none 0.7969`) > `RandomForest+SMOTE 0.8012` > `LogisticRegression(none) 0.7215` (수렴 `119/3000`) > `DecisionTree(d=10) 0.7213` (`depth=None Overfit 0.280 → 0.186`).
-- **`Random Under Sampling (RUS)` 정보 손실 입증 (`08`):** `none(1,552) 0.8122` → `RUS_mild(1,120) 0.8058` → `RUS_cap150(828) 0.7944` → **`RUS_auto(308) 0.6796 (-0.1326 붕괴)`** vs **`SMOTE_auto(3,766) 0.8340`**.
-- **밝기 물리 복원 & 귀무가설($H_0$: 차이=0) 검정 (`09`, `Holdout 389` · `McNemar` + `paired Bootstrap 10,000회`):**
-  - `α=0.05`에서 $H_0$를 기각하는 단일 모델 변경은 없었음 *(정직한 한계 명시)*.
-  - `Baseline_None → Basic_SMOTE`: 정답 수 동일(`10 vs 10`)이나 **희소 클래스 개선으로 `ΔMacro F1 +0.0245 (p=0.0952)`** → `Macro F1` 사용 근거.
-  - `SV_Raw → Adv_Bal(0.60)`: 손해 `0건`(`0 vs 2`)으로 `ΔF1 +0.0107` · `ΔPenalty -0.0257 (p=0.1042)` 일관 개선.
-
-## `3-Fold` 근거 (`10`) & 가설 검증형 최종 완전체 (`11`)
-- **`3-Fold × 5` vs `5-Fold × 5` vs `10-Fold × 5` (`10` Part 4, `LGBM+SMOTE`):**
-  - **`3-Fold × 5` (`n_tr≈1,034`, 검증 `Dirtiness≈14.7건`):** `Macro F1 0.8108 ± 0.019`, `Dirtiness Std 0.102`, `Holdout(0.8070)` 차이 **`+0.004`** *(최적 안정성 — 팀 비교 메인)*
-  - **`5-Fold × 5` (`n_tr≈1,241`, 검증 `Dirtiness≈8.8건`):** `Macro F1 0.8272 ± 0.027`, `Dirtiness Std 0.123` *(학습량 `+20%` 확보 보조)*
-  - **`10-Fold × 5` (`n_tr≈1,396`, 검증 `Dirtiness≈4.4건`):** `Macro F1 0.8266 ± 0.034`, `Dirtiness Std 0.183` *(분산 폭증 → 제외)*
-- **추가 노트북:**
-  - `10_STF_Unified_Baseline_and_StatsTest.ipynb`: 팀원 `improvement_axes.md` 전처리/불균형(`SVMSMOTE`, `Other RUS` Trade-off) + `3F/5F/10F` 시각화
-  - `11_STF_Final_Summary_Hypothesis_Report.ipynb`: 팀 공식 `baseline_fixed.csv`(`1,941건 · 23단서 · K_Scratch · NaN 2개`) 기반 **`H1~H8` 가설 검증형 최종 완전체 요약 + `H₀` 통계 검정**
+* 원본 CSV 재생성이 필요하면 저장소 루트에서 `python backup/df2csv.py`를 실행합니다.

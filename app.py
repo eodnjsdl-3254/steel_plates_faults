@@ -38,8 +38,10 @@ def load_raw():
 
 
 def load_csv(name: str):
-    p = RES_DIR / name
-    return pd.read_csv(p) if p.exists() else None
+    for p in (RES_DIR / "final_16" / name, RES_DIR / name, RES_DIR / "archive" / name):
+        if p.exists():
+            return pd.read_csv(p)
+    return None
 
 
 df = load_raw()
