@@ -3,16 +3,27 @@
 UCI #198 Steel Plates Faults 표면 검사 기록(**1,941건 · 27개 광학/설비 피처**)으로 결함을 **7종 다중 분류**하는 KANT DS 팀 프로젝트 저장소입니다.
 
 > **★ 메인 통합 검증 노트:** [16_STF_EDA_and_Cost_Summary.ipynb](16_STF_EDA_and_Cost_Summary.ipynb)  
-> 외부 요약 CSV에 의존하지 않고 **원본 [data/steel_plates_faults.csv](data/steel_plates_faults.csv) 하나**에서 출발해 EDA · 팀 확정 전처리(`baseline_fixed` + `Luminosity_Range`) · 1-Tier/2-Tier 전통 ML 모델링 · 3단 평가 · 처리 가성비 검증표 · 통계 검정(`H₀`)까지 100% 재현합니다.
+> 외부 요약 CSV 없이 **원본 [data/steel_plates_faults.csv](data/steel_plates_faults.csv) 하나**에서 출발해 EDA · 팀 확정 전처리(`baseline_fixed` + `Luminosity_Range`) · 1-Tier/2-Tier 전통 ML 모델링 · 3단 평가 · 상대 손실 절감률 · 통계 검정(`H₀`)까지 **100% 재현**합니다.
 
 ---
 
-## 1. 저장소 폴더 구조 (`16` 완결본 중심 정리)
+## 1. 핵심 결과 한눈에 보기 (`16`번 실측 기준)
+
+| 검증 항목 | 대표 모델 | 실측 성적 | 비고 |
+| :--- | :--- | :--- | :--- |
+| **기존 라인 (`Stratified 3F`)** | `2-Tier: LGBM → CatBoost` | **7종 F1 `0.8193 (±0.0069)`** · 3경로 **`96.2%`** · 벌점 `0.2612` | 단일 `1-Tier(0.8194, 0.2700)`와 동급 성능 + 더 낮은 벌점 |
+| **신규 규격 (`GroupKFold 3F`, 239라인)** | `2-Tier: LGBM → CatBoost` | **7종 F1 `0.7331 (±0.0195)`** · 3경로 **`92.6%`** · **5점 유출 `6건`** | `1-Tier(0.7256, 91.4%, 14건)` 대비 **전 항목 우위 · 치명 유출 절반 이하** |
+| **봉인 Holdout (`389건`)** | **`2-Tier: LGBM → ExtraTrees`** | **7종 F1 `0.8336`** · 3경로 **`96.9%`** · **상대 손실 `70.3%` 절감** | **병목 `Bumps/Pastry/Other` 3종 동시 1위** · **`상→하` 단 1건** · 과신 오답 `48→3건` |
+| **통계 검정 (`H₀`, Holdout 389)** | `1T SV+B0.6 → 2T★ ET` | **정답 `15 vs 31` (`McNemar p = 0.0259★`)** · `ΔF1 +0.0303` | `Bootstrap` 신뢰구간이 `0`을 스치는 항목(`p=0.076~0.107`)은 한계 투명 보고 |
+
+---
+
+## 2. 저장소 폴더 구조
 
 ```text
 Stf/
-├── 16_STF_EDA_and_Cost_Summary.ipynb            # ★ 메인 노트: EDA · 전처리 · 모델 가성비 검증표 (원본 CSV 100% 재현)
-├── README.md                                    # 프로젝트 요약 및 재현 안내
+├── 16_STF_EDA_and_Cost_Summary.ipynb            # ★ 메인 노트: EDA · 전처리 · 모델 가성비 검증표 (실행 결과 포함)
+├── README.md                                    # 프로젝트 요약 · 결과 · 재현 안내 (16번 기준)
 ├── app.py                                       # Streamlit 탐색 대시보드 (final_16 / archive 자동 호환)
 ├── requirements.txt
 │
@@ -20,7 +31,7 @@ Stf/
 │   ├── steel_plates_faults.csv                  # 원본 UCI #198 데이터 (1,941건 × 34열)
 │   ├── baseline_fixed.csv                       # 팀 공통 전처리 기준선 CSV (23피처 · K_Scratch · NaN 2칸)
 │   └── results/
-│       ├── final_16/                            # ★ 16번 완결본 최종 차트(6장) & 실측 CSV(4종) 전용 폴더
+│       ├── final_16/                            # ★ 16번 최종 차트 6장(stf_16_fig1~6.png) & 실측 CSV 4종
 │       └── archive/                             # 00~15 단계별 탐색 실험 결과 CSV·PNG 아카이브
 │
 ├── notebooks_archive/                           # 00~15 중간 탐색 노트북 + 팀 전처리 참고본
@@ -41,46 +52,63 @@ Stf/
 
 ---
 
-## 2. 핵심 분석 흐름 & 확정 기준 (`16`번 완결본 요약)
+## 3. `16`번 분석 흐름 & 핵심 근거
 
-### ① 데이터 무결성 & 팀 확정 전처리 (`baseline_fixed` + `Luminosity_Range`)
-* **원본 무결성:** `1,941건`, `NaN 0건`, `중복 0건`, 기하·경계 **8규칙 위반 0건**, **13개 지표 수식 재계산 어긋남 0건**, 타깃 오타 교정(`K_Scatch → K_Scratch`).
-* **이상치 행 삭제 `0건`:** IQR 기준 삭제 시 전체의 `42.5%`가 손실되며, 면적 상단 이상치 `395건` 중 `326건(82.5%)`이 `K_Scratch` 자체 특징. (`1676·1680`행도 물리 규칙을 만족하므로 보존)
-* **정밀 밝기 규칙 (`Min×(Area−1)+Max ≤ Sum ≤ Max×(Area−1)+Min`):** `1,938 / 1,941건(99.85%)` 일치.
-  * `Min·Max` 측정 영역 검증: `Area ≤ 10px` 평균 `Max−Min = 19.3` vs `≥ 1,000px` 평균 `82.1` (**4.2배**) → `Sum·Min·Max` 모두 결함 안쪽 픽셀 측정값.
-  * 규칙 위반 3건(`518·591·621`, 모두 `K_Scratch/A400`): `518`(`Luminosity_Index=NaN`), `591`(`Minimum_of_Luminosity=NaN`)만 폴드 내 `Train` 중앙값 대치(`MCAR`, 누수 0%), `621`은 합 오차 `4`뿐이라 유지. 상세 근거는 [docs/STF_MCAR_MAR_MNAR_Guide.md](docs/STF_MCAR_MAR_MNAR_Guide.md) 참고.
-* **피처 정리 (`27 → 23 + 1 = 24피처`):**
-  * 중복 4열 제거: `Pixels_Areas`, `SigmoidOfAreas`, `Sum_of_Luminosity`, `Outside_X_Index` (`log10` 변환 시 `Log_X_Index`와 상관 `0.997`).
-  * `TypeOfSteel_A400`, `Y_Maximum` 유지 + 왜도 5열 `log1p`(`Log1p_*`) 적용.
-  * **핵심 파생변수 1개 추가:** `Luminosity_Range = (Max − Min).clip(lower=0)` *(반드시 `SimpleImputer` 대치 직후 생성 · SHAP 전체 6위 · 기존 실험 기준 `+0.0076` 및 분산 축소)*.
+### ① EDA ① — 불균형 · `K_Scratch` 이상치 보존 · 밝기 오류 3건 ([stf_16_fig1_eda_quality.png](data/results/final_16/stf_16_fig1_eda_quality.png))
+* **데이터 건강검진:** `1,941건`, `NaN 0`, `중복 0`, 기하·경계 **8규칙 위반 0건**, **13개 지표 재계산 어긋남 0건**, 타깃 오타 교정(`K_Scatch → K_Scratch`).
+* **12.2배 불균형 (`1a`):** `Other_Faults(673, 34.7%)` vs `Dirtiness(55, 2.8%)` → 단순 정확도 대신 **`7종 Macro F1`**을 공식 지표로 채택.
+* **이상치 행 삭제 `0건` (`1b`):** 면적(`Pixels_Areas`) IQR 상한 초과 `395건` 중 **`326건(82.5%)`이 `K_Scratch`**. 오류가 아닌 결함 자체 특징이므로 전원 보존.
+* **정밀 밝기 규칙 위반 3건 (`1c`):** `1,938 / 1,941건(99.85%)` 일치. 위반 3건(`518·591·621`, 모두 `K_Scratch/A400`) 중 `518`(Index)·`591`(Min) 2칸만 폴드 내 `Train` 중앙값(`MCAR`, 누수 0%)으로 대치하고, 오차 `4`뿐인 `621`은 유지. *(상세: [docs/STF_MCAR_MAR_MNAR_Guide.md](docs/STF_MCAR_MAR_MNAR_Guide.md))*
 
-### ② 양자화와 “생산라인 = 강종 × 컨베이어 폭 × 두께” 검증
-* **`Steel_Plate_Thickness`:** 24개 고유값 중 **`93.9%`가 10의 배수** (표준 제품 규격).
-* **`Length_of_Conveyer`:** `X_Maximum ≤ Length_of_Conveyer` (**위반 0건**), 84개 고유값(`85.3%` 짝수), 가운데 빈 구간(`1,411~1,600`, 단 4건) 양쪽에 **2대 계열 + 4개 무리**(`~1360`, `~1395`, `~1650`, `~1690`) 분포.
-* **생산라인 순수도 검증:** `(정확한 컨베이어 폭 × 두께)` **227개 조합**을 합치면 **`A300 / A400` 구분 정확도 `98.1%`, 전체 행의 `91.9%`(215/227 조합)가 100% 전용 생산라인**으로 분리됩니다.
-* **결함의 극단적 라인 집중:** `Stains 98.6%`(`A400|~1360|T50`), `K_Scratch 96.7%`(`A400|T40`), `Z_Scratch 89.5%`(`A300|~1360|T70`)는 특정 라인에 쏠려 있는 반면, **`상`등급 3종(`Bumps · Pastry · Other_Faults`)은 전 라인에 넓게 분산**되어 있습니다.
+![EDA 1: 불균형, K_Scratch 이상치 보존, 밝기 오류 3건](data/results/final_16/stf_16_fig1_eda_quality.png)
 
-![강종별 결함 비율과 건수](img/05_steel_fault_heatmap.png)
+### ② EDA ② — 컨베이어 폭 × 두께 = 전용 생산라인(`91.9%`) & 설비별 결함 지도 ([stf_16_fig2_production_lines.png](data/results/final_16/stf_16_fig2_production_lines.png))
+* **폭 4개 무리 (`2a`):** `Length_of_Conveyer`는 가운데(`1,411~1,600`, 단 4건)가 빈 채 좁은 계열(`~1360`, `~1395`)과 넓은 계열(`~1650`, `~1690`)로 나뉨(`84개` 고유값 · `X_Max ≤ Conveyer` 위반 0건 · 짝수 `85.3%`).
+* **전용 라인 분리 (`2b`):** `(정확한 폭 × 두께)` **227개 조합**만으로 **`A300/A400`이 `98.1%` 갈리고, 데이터의 `91.9%`(215/227 조합)가 100% 전용 라인**. `Max_Luminosity`를 3중으로 더해도 `+0.1%p`뿐이라 라인 구분 핵심은 **`강종 × 폭 × 두께`**.
+* **설비별 결함 발생 지도 (`2c`):**
+  * **`K_Scratch`:** `A400 | ~1395 | T40`의 **88%** + `~1360 | T40`의 **43%** (전체의 `96.7%`가 T40 라인)
+  * **`Z_Scratch`:** `A300 | ~1360 | T70`의 **80%** (전체의 `89.5%`)
+  * **`Stains`:** `A400 | ~1360 | T50`의 **73%** (전체의 `98.6%`)
+  * **`Bumps` 다발 설비:** `A300 | ~1690 | T60`(**83%**), `A300 | ~1360 | T80`(**78%**) — 반면 `T70(51/47%)`, `T80(44/50%)`는 `Other_Faults`와 반반 혼재.
+  * **시사점:** 일반 4종은 설비 단서가 강하지만 `상` 3종(`Bumps · Pastry · Other_Faults`)은 여러 라인에 분산 → **`2-Tier` 전문 분리**와 **신규 규격 `GroupKFold` 재학습 필요성**의 물리적 근거.
 
-### ③ 공식 모델 (`100% 전통 ML 2-Tier`) & 3단 평가 지표
-* **왜 `3-Fold` 기준인가?** 최소 클래스 `Dirtiness(55건)`는 `10-Fold`에서 검증 건수가 `5.5건`뿐이라 분산이 폭증하므로, 팀 공통 안정화 기준으로 **`3-Fold`**를 채택했습니다.
-* **왜 `2-Tier` 구조인가?**
-  * **Tier 1 (`LGBM + SMOTE`, 5경로):** 라인에 집중된 일반 4종(`Stains · Dirtiness · K_Scratch · Z_Scratch`)을 즉시 선별하고, 여러 라인에 흩어진 병목 `상` 3종을 **`Complex_Faults`**로 안전하게 모아 **치명 `상→하` 유출을 억제**.
-  * **Tier 2 (`ExtraTrees` / `CatBoost`, `NoSMOTE`, 3종 전문):** `Complex_Faults`만 넘겨받아 `Bumps · Pastry · Other_Faults` 경계만 정밀 분리.
-* **3단 평가 체계:**
-  1. **공식 메인 (`Stratified 3F · 7종 Macro F1`):** 기존 생산라인 기준 균형 분류 성능.
-  2. **보조 ① (`3경로 · 1차 우선 검토 후보 경로`):** 현장 최종 처분 전 단계의 가설 매핑(`하` 세정 검토 / `중` 연마 검토 / `상` 보류·정밀 검수) + 팀 상대 손실 행렬 기반 **처리 가성비(손실 절감률 × CPU `ms/행`)**.
-  3. **보조 ② (`StratifiedGroupKFold 3F` — `239`개 종합 라인 조합):** 못 본 `(강종 × 두께 × 컨베이어)` 라인 조합을 통째로 떼어 평가 → 평균 하락과 **폴드 간 표준편차(`±Std`) 3~5배 폭증**을 통해 **"새 규격·새 설비 도입 시 초기 재학습(Calibration) 필수"**라는 실무 조건을 입증하고, 그럼에도 `2-Tier`가 **`3경로 ~92%` 및 치명 5점 유출 절반 방어**를 달성함을 확인.
+![EDA 2: 컨베이어 4무리, 전용 라인 91.9%, 상위 10개 설비별 결함 지도](data/results/final_16/stf_16_fig2_production_lines.png)
 
-> **부록 참고 (`notebooks_archive/12_STF_TabPFN_Benchmark_and_Ensemble.ipynb`):** 사전학습 트랜스포머 `TabPFN v2`는 GPU 환경에서 전통 ML 대비 소폭 상승(`+1~2%p` 절감)이나 추론 속도 `6~25배` 손해 및 전통 ML 과제 범위 외이므로 참고 부록으로만 유지하고, **공식 최종 모델은 100% 전통 ML `2-Tier`**로 확정했습니다.
+### ③ 전처리 검증 · `3-Fold` 기준 · `1-Tier` 모델 계단 ([stf_16_fig3_prep_and_1tier.png](data/results/final_16/stf_16_fig3_prep_and_1tier.png))
+* **`3-Fold` 선택 근거 (`3a`):** 최소 클래스 `Dirtiness(55건)` 재현율 표준편차가 **`3F(±0.113) < 5F(±0.117) < 10F(±0.176)`**로 `3-Fold`가 가장 안정적.
+* **전처리 검증 (`3b`, [final_16_prep_ablation.csv](data/results/final_16/final_16_prep_ablation.csv)):** 팀 `baseline_fixed(23)` vs `+Luminosity_Range(24)`는 `Δ = -0.0001`(사실상 동률), `MAR` 대치 `+0.0012`, `Outside_X` 유지 `-0.0018`(제거 확정). 반면 **`Conveyer` 이진화(`-0.0093`) · 제거(`-0.0231`) · `X/Y` 제거(`-0.0147`)** 시 뚜렷한 하락.
+* **`1-Tier` 모델 계단 (`3c`):** `Logistic(0.732)` · `DecisionTree(0.710, 과적합)` → `RandomForest(0.802)` → `LGBM(0.814)` → **`LGBM+SMOTE(0.817)`**. 다수 클래스 삭제(`RUS`)는 **`0.688`로 붕괴**.
+
+![전처리 검증, 3-Fold 안정성, 1-Tier 모델 계단](data/results/final_16/stf_16_fig3_prep_and_1tier.png)
+
+### ④ 3단 평가 지표 (`Stratified 3F` vs `GroupKFold 3F`) & 봉인 Holdout ([stf_16_fig4_3tier_groupkfold.png](data/results/final_16/stf_16_fig4_3tier_groupkfold.png) · [stf_16_fig5_cost_efficiency.png](data/results/final_16/stf_16_fig5_cost_efficiency.png))
+* **`2-Tier` 구조 (100% 전통 ML):**
+  * **Tier 1 (`LGBM+SMOTE`, 5경로):** 일반 4종 즉시 분류 + 헷갈리는 `상` 3종을 `Complex_Faults`로 안전 집결.
+  * **Tier 2 (`ExtraTrees` / `CatBoost`, `NoSMOTE`, 3종 전문):** `Complex_Faults`만 받아 `Bumps · Pastry · Other_Faults` 정밀 분리.
+* **신규 규격 `GroupKFold 3F` ([final_16_3tier_cv_robustness.csv](data/results/final_16/final_16_3tier_cv_robustness.csv)):** 못 본 `(강종×두께×컨베이어)` 239개 라인에서 평균 하락 + `±Std` 3배 확대가 나타나지만, **`2-Tier CatBoost`가 `7종 F1(0.7331) · 3경로(92.6%) · 5점 유출(14→6건)` 전부 1위**.
+* **봉인 Holdout 389 ([final_16_holdout389_e2e.csv](data/results/final_16/final_16_holdout389_e2e.csv)):** **`2-Tier ExtraTrees`가 `7종 F1 0.8336 · 3경로 96.9% · 상대 손실 70.3% 절감 · 병목 3종 동시 1위 · 상→하 유출 단 1건 · 과신 오답 48→3건`** 달성.
+
+![3단 평가 지표: Stratified 3F vs GroupKFold 3F](data/results/final_16/stf_16_fig4_3tier_groupkfold.png)
+![봉인 Holdout 389 처리 가성비 파레토, 병목 3종, 3경로 혼동행렬](data/results/final_16/stf_16_fig5_cost_efficiency.png)
+
+### ⑤ 통계 검정 (`H₀`) & 가성비 해석 기준 ([stf_16_fig6_h0_forest.png](data/results/final_16/stf_16_fig6_h0_forest.png))
+* **통계 검정 ([final_16_h0_tests.csv](data/results/final_16/final_16_h0_tests.csv)):** `1T SoftVote+Bayes0.60 → 2T★ ExtraTrees`에서 정답 `15 vs 31`(**`McNemar p = 0.0259★`**)으로 유의 개선 확인. 나머지 `Bootstrap CI`가 `0`을 통과하는 항목(`p ≥ 0.05`)은 표본(`n=389`) 한계로 투명하게 보고.
+* **가성비 해석 기준 (중요 한계):**
+  * **추론 속도(`0.13~0.49ms/행`, CPU)**는 공장 원가가 아니라 **별도 GPU 서버 없이 현장 PC에 탑재 가능한 ‘인프라 경량성’** 지표입니다.
+  * **상대 손실 절감률(`70.3%`)**은 전수 보류(`0.7172`) 대비 **상대 가중치(`PENALTY_TABLE`) 기반 위험 절감률**이며, UCI 데이터에 **인건비·재처리비·강판 단가·클레임 금액**이 없어 원화(₩) ROI는 단정하지 않습니다.
+  * 실무에서 `검수 인건비 / 세정·연마비 / 유출 클레임 단가`가 확보되면, `PENALTY_TABLE` 자리에 실제 금액만 대입해 **즉시 원화 ROI로 환산**할 수 있습니다.
+
+![H0 통계 검정 Forest Plot](data/results/final_16/stf_16_fig6_h0_forest.png)
+
+> **부록 참고 (`notebooks_archive/12_STF_TabPFN_Benchmark_and_Ensemble.ipynb`):** 사전학습 트랜스포머 `TabPFN v2`는 전통 ML 과제 범위 외 + GPU 필요하므로 부록 참고용으로만 보관하고, **공식 최종 모델은 100% 전통 ML `2-Tier`**로 확정했습니다.
 
 ---
 
-## 3. 실행 및 재현 방법
+## 4. 재현 및 실행 방법
 
-### 1) 단일 완결 보고서 실행 (권장 — Colab 또는 로컬 Jupyter)
-1. [16_STF_EDA_and_Cost_Summary.ipynb](16_STF_EDA_and_Cost_Summary.ipynb)를 열고 **모두 실행(Run All)**합니다. *(CPU 기준 약 1.5~2분 소요)*
-2. 실행이 끝나면 최종 차트 6장(`stf_16_fig1~6.png`)과 실측 CSV 4종(`final_16_*.csv`)이 [data/results/final_16/](data/results/final_16/)에 자동 생성됩니다.
+### 1) `16`번 노트북 실행 (Colab 또는 로컬 Jupyter)
+1. [16_STF_EDA_and_Cost_Summary.ipynb](16_STF_EDA_and_Cost_Summary.ipynb)를 열고 **모두 실행(Run All)**합니다. *(CPU 약 1.5~2분 소요)*
+2. 실행 시 차트 6장(`stf_16_fig1~6.png`)과 실측 CSV 4종(`final_16_*.csv`)이 [data/results/final_16/](data/results/final_16/)에 자동 저장됩니다.
 
 ### 2) Streamlit 탐색 대시보드 실행 (선택)
 ```bash
