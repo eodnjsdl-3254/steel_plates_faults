@@ -2,8 +2,8 @@
 
 UCI #198 Steel Plates Faults 표면 검사 기록(**1,941건 · 27개 광학/설비 피처**)으로 결함을 **7종 다중 분류**하는 KANT DS 팀 프로젝트 저장소입니다.
 
-> **★ 시작부터 종결까지 단일 완결 노트북:** [16_STF_EndToEnd_Unified_Final_Report.ipynb](16_STF_EndToEnd_Unified_Final_Report.ipynb)  
-> 외부 요약 CSV에 의존하지 않고 **원본 [data/steel_plates_faults.csv](data/steel_plates_faults.csv) 하나**에서 출발해 EDA · 팀 확정 전처리(`baseline_fixed` + `Luminosity_Range`) · 1-Tier/2-Tier 전통 ML 모델링 · 3단 평가 · 처리 가성비 · 통계 검정(`H₀`)까지 100% 재현합니다.
+> **★ 메인 통합 검증 노트:** [16_STF_EDA_and_Cost_Summary.ipynb](16_STF_EDA_and_Cost_Summary.ipynb)  
+> 외부 요약 CSV에 의존하지 않고 **원본 [data/steel_plates_faults.csv](data/steel_plates_faults.csv) 하나**에서 출발해 EDA · 팀 확정 전처리(`baseline_fixed` + `Luminosity_Range`) · 1-Tier/2-Tier 전통 ML 모델링 · 3단 평가 · 처리 가성비 검증표 · 통계 검정(`H₀`)까지 100% 재현합니다.
 
 ---
 
@@ -11,7 +11,7 @@ UCI #198 Steel Plates Faults 표면 검사 기록(**1,941건 · 27개 광학/설
 
 ```text
 Stf/
-├── 16_STF_EndToEnd_Unified_Final_Report.ipynb   # ★ 메인 단일 완결 보고서 (원본 CSV -> 전체 분석 100% 재현)
+├── 16_STF_EDA_and_Cost_Summary.ipynb            # ★ 메인 노트: EDA · 전처리 · 모델 가성비 검증표 (원본 CSV 100% 재현)
 ├── README.md                                    # 프로젝트 요약 및 재현 안내
 ├── app.py                                       # Streamlit 탐색 대시보드 (final_16 / archive 자동 호환)
 ├── requirements.txt
@@ -79,7 +79,7 @@ Stf/
 ## 3. 실행 및 재현 방법
 
 ### 1) 단일 완결 보고서 실행 (권장 — Colab 또는 로컬 Jupyter)
-1. [16_STF_EndToEnd_Unified_Final_Report.ipynb](16_STF_EndToEnd_Unified_Final_Report.ipynb)를 열고 **모두 실행(Run All)**합니다. *(CPU 기준 약 1.5~2분 소요)*
+1. [16_STF_EDA_and_Cost_Summary.ipynb](16_STF_EDA_and_Cost_Summary.ipynb)를 열고 **모두 실행(Run All)**합니다. *(CPU 기준 약 1.5~2분 소요)*
 2. 실행이 끝나면 최종 차트 6장(`stf_16_fig1~6.png`)과 실측 CSV 4종(`final_16_*.csv`)이 [data/results/final_16/](data/results/final_16/)에 자동 생성됩니다.
 
 ### 2) Streamlit 탐색 대시보드 실행 (선택)

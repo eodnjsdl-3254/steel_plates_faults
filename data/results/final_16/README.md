@@ -1,6 +1,6 @@
-# `16`번 단일 완결 보고서 최종 산출물 폴더 (`final_16`)
+# `16`번 EDA & 모델 가성비 검증표 최종 산출물 폴더 (`final_16`)
 
-루트의 [16_STF_EndToEnd_Unified_Final_Report.ipynb](../../../16_STF_EndToEnd_Unified_Final_Report.ipynb)를 실행하면 아래 최종 시각화(6장)와 실측 CSV(4종)가 이 폴더에 자동 저장됩니다.
+루트의 [16_STF_EDA_and_Cost_Summary.ipynb](../../../16_STF_EDA_and_Cost_Summary.ipynb)를 실행하면 아래 최종 시각화(6장)와 실측 CSV(4종)가 이 폴더에 자동 저장됩니다.
 
 ### 생성되는 시각화 (`stf_16_fig1~6.png`)
 - `stf_16_fig1_eda_quality.png` — 클래스 불균형(12.2배) · `Min·Max` 결함 안쪽 증거(4.2배) · 정밀 밝기 오류 3건(`518·591·621`)
